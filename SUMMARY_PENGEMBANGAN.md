@@ -3676,7 +3676,7 @@ Pengajuan BS/RBS/LPJ dari Direktur (posisi Direktur, role apa pun -- dikonfirmas
 
 - [x] Test frontend 150 PASS, functions 37 PASS, `npm run build` sukses
 - [x] 24 skenario `firestore.rules` PASS di Firestore Emulator
-- [ ] Deploy ke produksi (`firestore:rules`, 3 function notifikasi, hosting)
+- [x] Deploy ke produksi (`firestore:rules`, 3 function notifikasi, hosting) -- 2026-12-21, bundle live `main.57ef991d.js` identik dengan build lokal
 - [ ] Tes manual: login sebagai Direktur, ajukan BS/RBS/LPJ tanpa Reviewer 2, setujui sampai `Disetujui`
 
 ---
@@ -3696,5 +3696,5 @@ Kartu ringkasan membuat Dashboard terlalu penuh; minta dipindah ke menu tersendi
 ## 106.3 Task Development — Bagian CR
 
 - [x] Test dan `npm run build` sukses
-- [ ] Deploy ke produksi (hosting)
+- [x] Deploy ke produksi (hosting) -- 2026-12-21, bundle live `main.57ef991d.js` identik dengan build lokal
 - [ ] Tes manual: buka menu Ringkasan sebagai Employee, Reviewer, dan Validator
