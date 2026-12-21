@@ -3629,3 +3629,29 @@ Lanjutan Bagian CI: meskipun nota RBS Unit Bisnis-nya SAMA, user tetap ingin bis
 - [ ] Tes manual: submit 1 RBS dengan 3 nota -- 2 nota dicentang titipan (nama berbeda-beda), 1 nota tidak -- setelah Transferred, konfirmasi cuma nominal nota yang TIDAK titipan yang masuk Saldo Sistem/"RBS/BS Sudah Masuk"
 
 **Verifikasi deploy gabungan Bagian CC-CO (2026-11-14):** `firebase deploy --only hosting,firestore:rules` dijalankan dari sesi ini (user sudah login Firebase CLI sendiri di environment-nya), sukses dalam satu kali run untuk SELURUH backlog Bagian CC-CO sekaligus. Diverifikasi: hash bundle live (`main.f468a776.js`) cocok persis dengan hasil `npm run build` lokal terakhir, dan teks "Nota ini titipan untuk orang lain" (fitur Bagian CO) terkonfirmasi ada di bundle produksi via `curl`. `firestore.rules` ikut ter-upload tanpa error compile. Semua checkbox "Deploy ke produksi" dari Bagian CC sampai CO di atas ditandai selesai berdasarkan satu deploy ini -- tes manual di masing-masing Bagian tetap perlu dilakukan terpisah.
+
+---
+
+# BAGIAN CP — Password Default User Baru Kembali ke QWERTY123 (2026-12-21)
+
+## 104.1 Masalah
+
+User baru yang dibuat lewat Manage Users tidak bisa login dengan `QWERTY123`.
+
+**Penyebab:** commit `bb1f2bc` (2026-06-16) memindahkan pembuatan user dari `createUserWithEmailAndPassword` di client ke Cloud Function `createManagedUser`, dan password awalnya diganti jadi acak. Password acak itu tidak ditampilkan ke siapa pun; user baru hanya bisa masuk lewat tautan "Atur kata sandi" di email atau reset password.
+
+## 104.2 Perbaikan
+
+- **`functions/index.js`**: `createManagedUser` memakai konstanta `DEFAULT_USER_PASSWORD` (`QWERTY123`) dan mengembalikan `defaultPassword`. Email tautan atur kata sandi tetap dikirim.
+- **`src/components/FormAddUser.jsx`**: notifikasi sukses menampilkan password awal dari respons function.
+- **`functions/test/createManagedUser.test.js`** (baru): test password default, password tidak tersimpan di Firestore, dan penolakan pemanggil selain Super Admin.
+
+**Catatan keamanan:** password default sama untuk semua user baru dan belum ada paksaan ganti password. User baru perlu diminta langsung menggantinya setelah login pertama.
+
+**Batasan:** user yang dibuat sebelum perbaikan ini tetap memakai password acak; pakai "Lupa password" di halaman login, atau hapus dan buat ulang.
+
+## 104.3 Task Development — Bagian CP
+
+- [x] Test functions 31 PASS, test frontend 141 PASS, `npm run build` sukses
+- [ ] Deploy ke produksi (`functions:createManagedUser` + hosting; tidak ada perubahan rules)
+- [ ] Tes manual: buat user baru, login dengan `QWERTY123`

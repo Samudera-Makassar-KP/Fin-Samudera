@@ -438,18 +438,21 @@ const normalizeManagedUser = (input) => {
     };
 };
 
+// Password awal semua user baru (Bagian CP). User sebaiknya langsung menggantinya
+// setelah login pertama, lewat menu ganti password atau tautan di email akun baru.
+const DEFAULT_USER_PASSWORD = "QWERTY123";
+
 exports.createManagedUser = onCall(async (request) => {
     await requireSuperAdmin(request.auth);
 
     const userData = normalizeManagedUser(request.data || {});
-    const temporaryPassword = `${crypto.randomBytes(18).toString("base64url")}aA1!`;
     let userRecord;
 
     try {
         userRecord = await getAuth().createUser({
             email: userData.email,
             displayName: userData.nama,
-            password: temporaryPassword,
+            password: DEFAULT_USER_PASSWORD,
             emailVerified: false,
             disabled: false,
         });
@@ -493,7 +496,7 @@ exports.createManagedUser = onCall(async (request) => {
         console.error("Gagal mengirim email reset password pengguna baru:", error);
     }
 
-    return { uid: userRecord.uid };
+    return { uid: userRecord.uid, defaultPassword: DEFAULT_USER_PASSWORD };
 });
 
 exports.deleteManagedUser = onCall(async (request) => {

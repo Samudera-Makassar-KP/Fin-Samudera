@@ -213,7 +213,7 @@ const AddUserForm = () => {
 
             try {
                 const createManagedUser = httpsCallable(functions, 'createManagedUser');
-                await createManagedUser({
+                const { data: createdUser } = await createManagedUser({
                     nama: formData.nama,
                     email: formData.email,
                     role: formData.role,
@@ -229,7 +229,7 @@ const AddUserForm = () => {
                     platKendaraan: formData.role === 'Super Admin' ? [] : formData.platKendaraan,
                 });
 
-                toast.success('Pengguna berhasil ditambahkan. Email pengaturan kata sandi akan dikirim jika email notifikasi aktif.');
+                toast.success(`Pengguna berhasil ditambahkan. Password awal: ${createdUser.defaultPassword}`);
 
                 // Reset form setelah submit
                 setFormData({
