@@ -3655,3 +3655,46 @@ User baru yang dibuat lewat Manage Users tidak bisa login dengan `QWERTY123`.
 - [x] Test functions 31 PASS, test frontend 141 PASS, `npm run build` sukses
 - [x] Deploy ke produksi (`functions:createManagedUser` + hosting; tidak ada perubahan rules) -- 2026-12-21, bundle live `main.90940452.js` identik dengan build lokal, function menolak panggilan tanpa login (401)
 - [ ] Tes manual: buat user baru, login dengan `QWERTY123`
+
+---
+
+# BAGIAN CQ — Reviewer 2 Opsional untuk Pengajuan Direktur (2026-12-21)
+
+## 105.1 Permintaan User
+
+Pengajuan BS/RBS/LPJ dari Direktur (posisi Direktur, role apa pun -- dikonfirmasi user) tidak wajib mengisi Reviewer 2, supaya approval direksi cukup sampai kepala keuangan.
+
+## 105.2 Perubahan
+
+- **Alur**: kalau Reviewer 2 dikosongkan, persetujuan Reviewer 1 langsung membuat status `Disetujui`. BS: Reviewer 1 saja. RBS/LPJ: Validator lalu Reviewer 1. Kalau Reviewer 2 diisi, alurnya tetap seperti biasa.
+- **Syarat**: posisi `Direktur`, role apa pun. Ada di dua tempat yang harus diubah bersamaan: `isReviewer2Optional()` (`src/utils/approvalRules.js`) dan `canSkipReviewer2()` (`firestore.rules`, membaca `/users`, bukan isi dokumen).
+- **6 form pengajuan**: label Reviewer 2 jadi "(opsional)" dan bisa dikosongkan walau user hanya punya 1 unit bisnis. Dokumen menyimpan penanda `user.reviewer2Optional`; dokumen lama tanpa penanda ini tetap memakai alur lama.
+- **Pengaman**: tanpa Reviewer 2, pengaju tidak bisa memilih dirinya sendiri sebagai Reviewer 1 (dicek di form dan rules).
+- **`functions/index.js` + `functions/lib/finalApproval.js`** (baru): email "Disetujui" ke pengaju untuk jalur ini, tanpa menyebut Reviewer 2.
+
+## 105.3 Task Development — Bagian CQ
+
+- [x] Test frontend 150 PASS, functions 37 PASS, `npm run build` sukses
+- [x] 24 skenario `firestore.rules` PASS di Firestore Emulator
+- [ ] Deploy ke produksi (`firestore:rules`, 3 function notifikasi, hosting)
+- [ ] Tes manual: login sebagai Direktur, ajukan BS/RBS/LPJ tanpa Reviewer 2, setujui sampai `Disetujui`
+
+---
+
+# BAGIAN CR — Kartu Ringkasan Dipindah ke Menu Sendiri (2026-12-21)
+
+## 106.1 Permintaan User
+
+Kartu ringkasan membuat Dashboard terlalu penuh; minta dipindah ke menu tersendiri supaya lebih rapi.
+
+## 106.2 Perubahan
+
+- **`src/pages/RingkasanPage.jsx`** (baru) dan route `/ringkasan` di `src/App.jsx`: menampilkan `DashboardSummary` (Ringkasan bulan ini, Perlu Ditindaklanjuti, Rekonsiliasi Dana, LPJ dari Bulan Sebelumnya). Isi dan perhitungannya tidak berubah.
+- **`src/components/Sidebar.jsx`**: menu "Ringkasan" di bawah "Dashboard" (semua role kecuali Super Admin, yang menunya memang tidak memuat Dashboard).
+- **`src/pages/Dashboard.jsx`**: kartu ringkasan dihapus; alert BS, grafik, dan tabel pengajuan tetap.
+
+## 106.3 Task Development — Bagian CR
+
+- [x] Test dan `npm run build` sukses
+- [ ] Deploy ke produksi (hosting)
+- [ ] Tes manual: buka menu Ringkasan sebagai Employee, Reviewer, dan Validator

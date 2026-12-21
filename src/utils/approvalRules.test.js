@@ -1,4 +1,4 @@
-import { buildApprovalUpdate, buildRejectionUpdate, canActOnApproval } from './approvalRules'
+import { buildApprovalUpdate, buildRejectionUpdate, canActOnApproval, isReviewer2Optional } from './approvalRules'
 
 const NOW = '2026-10-17T00:00:00.000Z'
 const makeItem = (status, extra = {}) => ({
@@ -82,5 +82,57 @@ describe('canActOnApproval', () => {
         expect(canActOnApproval('rbs', item, 'rev1', 'Reviewer')).toBe(true)
         expect(canActOnApproval('rbs', item, 'val', 'Validator')).toBe(false)
         expect(canActOnApproval('rbs', item, 'owner', 'Employee')).toBe(false)
+    })
+})
+
+// Bagian CQ: Direktur boleh mengajukan tanpa Reviewer 2.
+describe('pengajuan tanpa Reviewer 2', () => {
+    const withoutReviewer2 = (status, user = {}) =>
+        makeItem(status, {
+            user: { uid: 'owner', validator: ['val'], reviewer1: ['rev1'], reviewer2: [], reviewer2Optional: true, ...user }
+        })
+
+    it('hanya posisi Direktur (role apa pun) yang boleh mengosongkan Reviewer 2', () => {
+        expect(isReviewer2Optional({ posisi: 'Direktur', role: 'Reviewer' })).toBe(true)
+        expect(isReviewer2Optional({ posisi: 'Direktur', role: 'Employee' })).toBe(true)
+        expect(isReviewer2Optional({ posisi: 'Staff', role: 'Reviewer' })).toBe(false)
+        expect(isReviewer2Optional(undefined)).toBe(false)
+    })
+
+    it('BS: persetujuan Reviewer 1 langsung final', () => {
+        const result = buildApprovalUpdate('bs', withoutReviewer2('Diajukan'), 'rev1', 'Reviewer', NOW)
+        expect(result.updateData).toEqual({ status: 'Disetujui', approvedByReviewer1: true, approvedByReviewer1Status: 'reviewer' })
+        expect(result.historyEntry.status).toBe('Disetujui oleh Reviewer 1')
+    })
+
+    it.each(['rbs', 'lpj'])('%s: Validator tetap wajib, lalu Reviewer 1 final', (docType) => {
+        expect(buildApprovalUpdate(docType, withoutReviewer2('Diajukan'), 'rev1', 'Reviewer', NOW)).toBeNull()
+        expect(buildApprovalUpdate(docType, withoutReviewer2('Diajukan'), 'val', 'Validator', NOW).updateData.status).toBe('Divalidasi')
+        expect(buildApprovalUpdate(docType, withoutReviewer2('Divalidasi'), 'rev1', 'Reviewer', NOW).updateData.status).toBe('Disetujui')
+    })
+
+    it('Validator yang sekaligus Reviewer 1 langsung final', () => {
+        const item = withoutReviewer2('Diajukan', { validator: ['x'], reviewer1: ['x'] })
+        expect(buildApprovalUpdate('rbs', item, 'x', 'Validator', NOW).updateData.status).toBe('Disetujui')
+    })
+
+    it('Super Admin sebagai pengganti Reviewer 1 langsung final', () => {
+        expect(buildApprovalUpdate('bs', withoutReviewer2('Diajukan'), 'sa', 'Super Admin', NOW).updateData.status).toBe('Disetujui')
+        expect(buildApprovalUpdate('rbs', withoutReviewer2('Divalidasi'), 'sa', 'Super Admin', NOW).updateData.status).toBe('Disetujui')
+    })
+
+    it('pengaju tidak bisa menjadi penyetuju tunggal pengajuannya sendiri', () => {
+        const item = withoutReviewer2('Diajukan', { reviewer1: ['owner'] })
+        expect(buildApprovalUpdate('bs', item, 'owner', 'Reviewer', NOW).updateData.status).toBe('Diproses')
+    })
+
+    it('Direktur yang tetap memilih Reviewer 2 memakai alur biasa', () => {
+        const item = withoutReviewer2('Diajukan', { reviewer2: ['rev2'] })
+        expect(buildApprovalUpdate('bs', item, 'rev1', 'Reviewer', NOW).updateData.status).toBe('Diproses')
+    })
+
+    it('dokumen tanpa penanda reviewer2Optional tetap memakai alur biasa', () => {
+        const item = withoutReviewer2('Diajukan', { reviewer2Optional: undefined })
+        expect(buildApprovalUpdate('bs', item, 'rev1', 'Reviewer', NOW).updateData.status).toBe('Diproses')
     })
 })

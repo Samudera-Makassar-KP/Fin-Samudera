@@ -14,6 +14,7 @@ const vision = require("@google-cloud/vision");
 const { PDFDocument } = require("pdf-lib");
 const { formatCurrency, formatDateIndonesia } = require("./lib/format");
 const { buildUserDirectoryEntry } = require("./lib/userDirectory");
+const { isFinalReviewer1Approval, getSeparateValidatorUid, describeFinalApproval } = require("./lib/finalApproval");
 const { textContainsAmount } = require("./lib/pengembalianMatcher");
 
 const emailUserSecret = defineSecret("EMAIL");
@@ -640,6 +641,33 @@ exports.backfillDisplayIdOwners = onCall(async (request) => {
     return { synced };
 });
 
+// Bagian CQ: email "Disetujui" ke pengaju untuk pengajuan tanpa Reviewer 2.
+const notifyFinalReviewer1Approval = async ({ docRef, data, label, isBs, submitterData, approverData }) => {
+    await docRef.update({ currentApproverUid: null });
+
+    if (!submitterData?.email) {
+        console.error(`❌ Email pengaju tidak ditemukan untuk ${label}:`, data.displayId);
+        return;
+    }
+
+    const validatorUid = getSeparateValidatorUid(data);
+    const validatorData = validatorUid ? await getUserData(validatorUid) : null;
+    const approvalText = describeFinalApproval({
+        isBs,
+        approverName: approverData?.nama || "Reviewer 1",
+        validatorName: validatorUid ? validatorData?.nama || "Validator" : null
+    });
+
+    await sendEmail(
+        submitterData.email,
+        `Pengajuan ${label} Disetujui - ${data.displayId} - ${formatDateIndonesia(data.tanggalPengajuan)}`,
+        createEmailTemplate(`
+            Dear <strong>${submitterData.nama || data.user.nama}</strong>,
+            <br><br>Dokumen pengajuan ${label} anda ${approvalText}
+        `, submitterData, data, false, "approved")
+    );
+};
+
 // Trigger saat BS pertama kali dibuat
 exports.notifyReviewer1OnCreateBS = onDocumentCreated("bonSementara/{docId}", async (event) => {
     const newData = event.data.data();
@@ -727,6 +755,11 @@ exports.notifyReviewersAndUserCreateBS = onDocumentUpdated("bonSementara/{docId}
             subject,
             createEmailTemplate(emailContent, submitterData, newData, false, 'rejected')
         );
+        return;
+    }
+
+    if (isFinalReviewer1Approval(newData)) {
+        await notifyFinalReviewer1Approval({ docRef, data: newData, label: "BS", isBs: true, submitterData, approverData: actorData });
         return;
     }
 
@@ -1539,6 +1572,11 @@ exports.notifyReviewersAndUserRBS = onDocumentUpdated("reimbursement/{docId}", a
     // membuat dokumen itu tidak muncul lagi di dashboard approver mana pun.
     let nextApproverUid;
 
+    if (isFinalReviewer1Approval(newData)) {
+        await notifyFinalReviewer1Approval({ docRef, data: newData, label: "Reimbursement", isBs: false, submitterData, approverData: actorData });
+        return;
+    }
+
     if (latestStatusType === "Disetujui oleh Super Admin (Pengganti Validator)" && reviewer1Data?.email) {
         nextApproverUid = newData.user.reviewer1[0];
         const subject = `Permintaan Approval Reimbursement - ${newData.displayId} - ${formatDateIndonesia(newData.tanggalPengajuan)}`;
@@ -1786,6 +1824,11 @@ exports.notifyReviewersAndUserLPJ = onDocumentUpdated("lpj/{docId}", async (even
     }
     const latestStatusType = latestStatus?.status;
     const statusHistory = newData.statusHistory || [];
+    if (isFinalReviewer1Approval(newData)) {
+        await notifyFinalReviewer1Approval({ docRef, data: newData, label: lpjLabel, isBs: false, submitterData, approverData: actorData });
+        return;
+    }
+
     if (latestStatusType === "Disetujui oleh Super Admin (Pengganti Validator)" && reviewer1Data?.email) {
         nextApproverUid = newData.user.reviewer1[0];
         const subject = `Permintaan Approval ${lpjLabel} - ${newData.displayId} - ${formatDateIndonesia(newData.tanggalPengajuan)}`;

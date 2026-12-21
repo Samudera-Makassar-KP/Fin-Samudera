@@ -10,6 +10,10 @@
 //                         -(Reviewer 2)-> Disetujui. Validator yang sekaligus
 //                         Reviewer 1 melompat langsung Diajukan -> Diproses.
 // Super Admin bisa menggantikan approver di tahap mana pun.
+//  - Bagian CQ: pengajuan milik Direktur (posisi Direktur, role apa pun) boleh
+//    tanpa Reviewer 2. Kalau dikosongkan, persetujuan Reviewer 1 langsung final
+//    (Disetujui). Syarat yang sama ditegakkan di firestore.rules
+//    (canSkipReviewer2) -- ubah keduanya bersamaan.
 
 export const WORKFLOW_TYPES = {
     bs: {
@@ -32,6 +36,9 @@ export const WORKFLOW_TYPES = {
     }
 }
 
+// Apakah pemilik profil ini boleh mengajukan tanpa Reviewer 2.
+export const isReviewer2Optional = (profile) => profile?.posisi === 'Direktur'
+
 const DEFAULT_REASON = 'Alasan tidak diberikan'
 
 const getRoles = (item, uid, role) => {
@@ -43,6 +50,14 @@ const getRoles = (item, uid, role) => {
         isReviewer1: includes('reviewer1'),
         isReviewer2: includes('reviewer2')
     }
+}
+
+// Dokumen yang memang diajukan tanpa Reviewer 2. Penanda `reviewer2Optional`
+// diisi form saat submit, supaya dokumen lama yang kebetulan tidak punya
+// Reviewer 2 tetap menunggu Super Admin seperti sebelumnya.
+const skipsReviewer2 = (item) => {
+    const user = item?.user || {}
+    return user.reviewer2Optional === true && !(user.reviewer2 || []).some(Boolean)
 }
 
 const reviewer1Done = (item) =>
@@ -67,11 +82,13 @@ export const buildApprovalUpdate = (docType, item, uid, role, now = new Date().t
     if (!item || !uid) return null
     const { isSuperAdmin, isValidator, isReviewer1, isReviewer2 } = getRoles(item, uid, role)
     const status = item.status
+    // Pengaju tidak boleh menjadi penyetuju tunggal pengajuannya sendiri.
+    const afterReviewer1 = skipsReviewer2(item) && item.user.uid !== uid ? 'Disetujui' : 'Diproses'
 
     if (!workflow.hasValidator) {
         if (isSuperAdmin) {
             if (status === 'Diajukan') {
-                return approval('Diproses', 'Disetujui oleh Super Admin (Pengganti Reviewer 1)', {
+                return approval(afterReviewer1, 'Disetujui oleh Super Admin (Pengganti Reviewer 1)', {
                     approvedByReviewer1Status: 'superadmin',
                     approvedBySuperAdmin: true
                 }, uid, now)
@@ -85,7 +102,7 @@ export const buildApprovalUpdate = (docType, item, uid, role, now = new Date().t
             return null
         }
         if (status === 'Diajukan' && isReviewer1) {
-            return approval('Diproses', 'Disetujui oleh Reviewer 1', {
+            return approval(afterReviewer1, 'Disetujui oleh Reviewer 1', {
                 approvedByReviewer1: true,
                 approvedByReviewer1Status: 'reviewer'
             }, uid, now)
@@ -107,7 +124,7 @@ export const buildApprovalUpdate = (docType, item, uid, role, now = new Date().t
             }, uid, now)
         }
         if (status === 'Divalidasi') {
-            return approval('Diproses', 'Disetujui oleh Super Admin (Pengganti Reviewer 1)', {
+            return approval(afterReviewer1, 'Disetujui oleh Super Admin (Pengganti Reviewer 1)', {
                 approvedByReviewer1Status: 'superadmin',
                 approvedBySuperAdmin: true
             }, uid, now)
@@ -123,7 +140,7 @@ export const buildApprovalUpdate = (docType, item, uid, role, now = new Date().t
 
     if (status === 'Diajukan') {
         if (isValidator && isReviewer1) {
-            return approval('Diproses', 'Disetujui oleh Reviewer 1 Sekaligus Validator', {
+            return approval(afterReviewer1, 'Disetujui oleh Reviewer 1 Sekaligus Validator', {
                 approvedByValidator: true,
                 approvedByReviewer1: true,
                 approvedByReviewer1Status: 'reviewer'
@@ -137,7 +154,7 @@ export const buildApprovalUpdate = (docType, item, uid, role, now = new Date().t
         return null
     }
     if (status === 'Divalidasi' && isReviewer1) {
-        return approval('Diproses', 'Disetujui oleh Reviewer 1', {
+        return approval(afterReviewer1, 'Disetujui oleh Reviewer 1', {
             approvedByReviewer1: true,
             approvedByReviewer1Status: 'reviewer'
         }, uid, now)

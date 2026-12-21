@@ -208,6 +208,34 @@ service cloud.firestore {
         || (fromStatus == 'Diproses' && toStatus == 'Disetujui');
     }
 
+    // Bagian CQ: pengajuan milik Direktur (posisi Direktur, role apa pun) boleh
+    // tanpa Reviewer 2. Posisi dibaca dari /users, BUKAN dari isi dokumen,
+    // karena isi dokumen ditulis pengaju sendiri. Syaratnya harus sama dengan
+    // isReviewer2Optional() di src/utils/approvalRules.js.
+    function canSkipReviewer2(data) {
+      return data.user.get('reviewer2', []) is list
+        && data.user.get('reviewer2', []).size() == 0
+        && hasUserDoc(data.user.uid)
+        && get(userPath(data.user.uid)).data.get('posisi', '') == 'Direktur';
+    }
+
+    // Persetujuan Reviewer 1 yang langsung final. Dari 'Diajukan' hanya sah untuk
+    // BS (tanpa validator) atau Reviewer 1 yang sekaligus Validator. Pengaju tidak
+    // boleh menyetujui pengajuannya sendiri lewat jalur ini.
+    function isFinalReviewer1Approval(before, after) {
+      return after.status == 'Disetujui'
+        && hasUserList(before, 'reviewer1')
+        && before.user.uid != request.auth.uid
+        && (
+          before.status == 'Divalidasi'
+          || (
+            before.status == 'Diajukan'
+            && (!('validator' in before.user.keys()) || hasUserList(before, 'validator'))
+          )
+        )
+        && canSkipReviewer2(before);
+    }
+
     function canApproverUpdateWorkflow() {
       return (isWorkflowApprover(resource.data) || isCurrentApprover(resource.data))
         && workflowStatusUpdateKeysOnly()
@@ -220,6 +248,7 @@ service cloud.firestore {
         && (
           request.resource.data.status == 'Ditolak'
           || isValidForwardTransition(resource.data.status, request.resource.data.status)
+          || isFinalReviewer1Approval(resource.data, request.resource.data)
         );
     }
 

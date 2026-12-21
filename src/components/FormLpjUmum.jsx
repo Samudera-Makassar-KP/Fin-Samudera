@@ -13,6 +13,7 @@ import Modal from './Modal'
 import { uploadPdfFile } from '../utils/uploadPdfFile'
 import { ATTACHMENT_ACCEPT, ATTACHMENT_MAX_SIZE_BYTES, getUploadableAttachments, isValidAttachmentFile, mergeAttachmentsToPdf } from '../utils/attachmentUpload'
 import { PENGEMBALIAN_ACCEPT, PENGEMBALIAN_MAX_SIZE_BYTES, describePengembalianStatus, isValidPengembalianFile, uploadAndValidatePengembalian } from '../utils/pengembalianUpload'
+import { isReviewer2Optional } from '../utils/approvalRules'
 import { useTheme } from '../context/ThemeContext'
 import { getUnitCode } from '../constants/businessUnits'
 import { BBM_PRICE_PER_LITER } from '../constants/bbmPrice'
@@ -338,6 +339,7 @@ const FormLpjUmum = () => {
                         validator: data.validator || [],
                         reviewer1: data.reviewer1 || [],
                         reviewer2: data.reviewer2 || [],
+                        reviewer2Optional: isReviewer2Optional(data),
                         platKendaraan: Array.isArray(data.platKendaraan) ? data.platKendaraan : []
                     })
 
@@ -680,6 +682,7 @@ const FormLpjUmum = () => {
                         nama: editData.user.nama,
                         bankName: editData.user.bankName || '',
                         accountNumber: editData.user.accountNumber || '',
+                        reviewer2Optional: editData.user.reviewer2Optional === true,
                         department: editData.user.department || '',
                         platKendaraan: []
                     }));
@@ -720,6 +723,11 @@ const FormLpjUmum = () => {
         }
     }, [isEditMode, editData, validatorOptions, reviewerOptions, jenisOptions]);
     
+    // Bagian CQ: Direktur boleh mengosongkan Reviewer 2. Saat edit dokumen yang
+    // sudah menunggu Reviewer 2 (Diproses), Reviewer 2 tetap wajib supaya
+    // dokumennya tidak kehilangan penyetuju.
+    const reviewer2Optional = userData.reviewer2Optional === true && !(isEditMode && editData?.status === 'Diproses')
+
     const handleSubmit = async () => {
         try {
             setIsSubmitting(true)
@@ -730,13 +738,20 @@ const FormLpjUmum = () => {
                 return
             }
 
+            // Tanpa Reviewer 2, Reviewer 1 jadi penyetuju akhir -- tidak boleh diri sendiri.
+            if (reviewer2Optional && !selectedReviewer2 && selectedReviewer1?.value === userData.uid) {
+                toast.warning('Reviewer 1 tidak boleh diri sendiri jika Reviewer 2 dikosongkan')
+                setIsSubmitting(false)
+                return
+            }
+
             const missingFields = []
 
             if (!userData.nama) missingFields.push('Nama')
             if (!selectedUnit?.value) missingFields.push('Unit Bisnis')
             if (!selectedValidator) missingFields.push('Validator')
             if (!selectedReviewer1) missingFields.push('Reviewer 1')
-            if (!selectedReviewer2) missingFields.push('Reviewer 2')
+            if (!selectedReviewer2 && !reviewer2Optional) missingFields.push('Reviewer 2')
 
             if (!nomorBS) missingFields.push('Nomor Bon Sementara')
             if (!jumlahBS) missingFields.push('Jumlah Bon Sementara')
@@ -792,7 +807,8 @@ const FormLpjUmum = () => {
                     department: userData.department,
                     validator: [selectedValidator.value],
                     reviewer1: [selectedReviewer1.value],
-                    reviewer2: [selectedReviewer2.value]
+                    reviewer2: selectedReviewer2 ? [selectedReviewer2.value] : [],
+                    reviewer2Optional: userData.reviewer2Optional === true
                 },
                 lpj: lpj.map((item) => ({
                     namaItem: item.isLainnya ? item.jenisLain : (item.namaItem?.value || item.namaItem),
@@ -1317,13 +1333,18 @@ const FormLpjUmum = () => {
                     </div>
                     <div>
                         <label className="block text-gray-700 dark:text-gray-300 font-medium mb-2">
-                            Reviewer 2 <span className="text-red-500">*</span>
+                            Reviewer 2{' '}
+                            {reviewer2Optional ? (
+                                <span className="text-gray-500 dark:text-gray-400 font-normal">(opsional)</span>
+                            ) : (
+                                <span className="text-red-500">*</span>
+                            )}
                         </label>
                         <Select
                             options={reviewerOptions}
                             value={selectedReviewer2}
                             onChange={setSelectedReviewer2}
-                            placeholder="Pilih Reviewer 2"
+                            placeholder={reviewer2Optional ? 'Kosongkan jika tidak perlu' : 'Pilih Reviewer 2'}
                             className="basic-single"
                             classNamePrefix="select"
                             styles={customStyles}
@@ -1331,7 +1352,7 @@ const FormLpjUmum = () => {
                             isClearable={true}
                             menuPortalTarget={document.body}
                             menuPosition="absolute"
-                            isDisabled={isSingleUnit}
+                            isDisabled={isSingleUnit && !reviewer2Optional}
                         />
                     </div>
 
