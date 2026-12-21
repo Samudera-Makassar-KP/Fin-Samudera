@@ -3653,5 +3653,5 @@ User baru yang dibuat lewat Manage Users tidak bisa login dengan `QWERTY123`.
 ## 104.3 Task Development — Bagian CP
 
 - [x] Test functions 31 PASS, test frontend 141 PASS, `npm run build` sukses
-- [ ] Deploy ke produksi (`functions:createManagedUser` + hosting; tidak ada perubahan rules)
+- [x] Deploy ke produksi (`functions:createManagedUser` + hosting; tidak ada perubahan rules) -- 2026-12-21, bundle live `main.90940452.js` identik dengan build lokal, function menolak panggilan tanpa login (401)
 - [ ] Tes manual: buat user baru, login dengan `QWERTY123`
